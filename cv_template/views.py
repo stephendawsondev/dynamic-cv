@@ -11,10 +11,10 @@ from .models import CVTemplate, CVAnalysis
 from .forms import CVTemplateForm
 
 from profiles.models import Summary, ContactInformation
-from django.shortcuts import redirect
+from django.shortcuts import get_object_or_404, redirect
 
 
-class CvList(ListView):
+class CvList(LoginRequiredMixin, ListView):
     model = CVTemplate
     template_name = "cv_template/cv_list.html"
     context_object_name = "cv_list"
@@ -109,10 +109,14 @@ class GeneratedCV(LoginRequiredMixin, DetailView):
     template_name = "cv_template/generated_cv.html"
     context_object_name = "cv"
 
+    def get_queryset(self):
+        return super().get_queryset().filter(user=self.request.user)
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        cv = self.get_object()
-        cv_analysis = CVAnalysis.objects.filter(cv=self.get_object()).first()
+        cv = self.object
+        cv_analysis = CVAnalysis.objects.filter(
+            cv=cv, user=self.request.user).first()
 
         context["analysed"] = False
         if cv_analysis:
@@ -131,14 +135,14 @@ class CVAnalyzerView(LoginRequiredMixin, View):
     """
 
     def get(self, request, *args, **kwargs):
-        saved_cv = CVTemplate.objects.get(pk=self.kwargs.get("pk"))
+        # The CV text is sent to OpenAI below, so only its owner may get past here
+        saved_cv = get_object_or_404(
+            CVTemplate, pk=self.kwargs.get("pk"), user=request.user)
 
-        try:
-            analysis = CVAnalysis.objects.get(cv=saved_cv)
-            if saved_cv.updated_at < analysis.created_at:
-                return redirect('generated_cv', pk=saved_cv.pk) 
-        except CVAnalysis.DoesNotExist:
-            pass
+        analysis = CVAnalysis.objects.filter(
+            cv=saved_cv, user=request.user).first()
+        if analysis and saved_cv.updated_at < analysis.created_at:
+            return redirect('generated_cv', pk=saved_cv.pk)
 
         cv = CVAnalyzer(saved_cv)
         try:
@@ -183,10 +187,16 @@ class CVAnalyzerView(LoginRequiredMixin, View):
         return analysis
 
 
-class CVAnalysisDetail(DetailView):
+class CVAnalysisDetail(LoginRequiredMixin, DetailView):
     model = CVAnalysis
     template_name = "cv_template/cv_analyzer.html"
     context_object_name = "analysis_info"
+
+    def get_queryset(self):
+        # Both must match: older rows may hold an analysis that one user made
+        # of another user's CV
+        return super().get_queryset().filter(
+            user=self.request.user, cv__user=self.request.user)
 
 
 class DeleteCV(LoginRequiredMixin, UserPassesTestMixin, DeleteView):
