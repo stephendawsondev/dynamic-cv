@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% load static %}
+{% load helper_tags %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'cv_template/css/cv_template.css' %}">
@@ -146,7 +147,7 @@
               {% endif %}
             </ul>
             <div class="summary{% if not cv.summary %} hidden{% endif %}" id="preview-summary">
-              {{ cv.summary|safe }}
+              {{ cv.summary|clean_html }}
             </div>
           </section>
         </div>

@@ -155,7 +155,7 @@
       </ul>
       {% if cv.summary %}
       <div class="summary">
-        {{ cv.summary|safe }}
+        {{ cv.summary|clean_html }}
       </div>
       {% endif %}
     </section>
